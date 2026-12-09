@@ -1,0 +1,148 @@
+.reader {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+.reader-toolbar, .reader-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+  background: #eeefe5;
+  padding: .55rem .8rem;
+}
+.reader-toolbar {
+  border-bottom: 1px solid var(--line);
+}
+#viewport {
+  position: relative;
+  overflow-y: scroll;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  background: #e4e7dc;
+}
+#canvas {
+  position: relative;
+  overflow: clip;
+}
+#layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+}
+.reading {
+  padding: .5rem clamp(.6rem, 2vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.reading-inner {
+  background: var(--paper);
+  border: 1px solid #c7caba;
+  border-radius: 5px;
+  padding: clamp(1rem, 2.4vw, 2.2rem);
+}
+.reading-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: .72rem;
+  color: var(--muted);
+}
+.reading-kind {
+  color: #657635;
+}
+.reading-title {
+  margin: .7rem 0;
+  font: 500 clamp(1.35rem, 2.3vw, 2.1rem)/1.13 Georgia, serif;
+  color: #263f2e;
+  letter-spacing: -.025em;
+}
+.reading-text, .note-body, .procedure p {
+  font: 1rem/1.5 Georgia, serif;
+  color: #343e33;
+}
+.reading-text {
+  margin: .75rem 0;
+}
+.reading-inner > :last-child {
+  margin-bottom: 0;
+}
+.reading-table {
+  width: 100%;
+  margin: 1rem 0 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: .84rem;
+  line-height: 1.38;
+}
+.reading-table th, .reading-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: .45rem .5rem;
+  border-bottom: 1px solid var(--line);
+}
+.reading-table th {
+  background: #e5eadc;
+  color: #354c38;
+}
+.reading-table tr:nth-child(even) {
+  background: #f1f2e9;
+}
+.procedure {
+  padding-left: 1.6rem;
+  margin: 1rem 0 0;
+}
+.procedure li {
+  margin-top: .8rem;
+  padding-left: .25rem;
+}
+.procedure li::marker {
+  font: 600 .8rem "Segoe UI", sans-serif;
+  color: var(--green);
+}
+.procedure p {
+  margin: .25rem 0;
+}
+.step-title {
+  font-size: .92rem;
+}
+.field-note {
+  margin-top: 1rem;
+  border-left: 3px solid #82945a;
+  background: #eef1e4;
+  padding: .6rem .7rem;
+}
+.note-toggle {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: #35503b;
+  font-weight: 600;
+}
+.note-body {
+  padding: 0 .7rem;
+}
+.note-body p {
+  margin: .5rem 0;
+}
+.reader-footer {
+  border-top: 1px solid var(--line);
+  font-size: .76rem;
+  font-variant-numeric: tabular-nums;
+}
+#current-reading {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#progress {
+  flex-shrink: 0;
+}
+mark {
+  background: #e8da9e;
+  color: inherit;
+}

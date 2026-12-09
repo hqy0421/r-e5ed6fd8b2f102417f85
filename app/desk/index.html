@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eff0e7">
+  <link rel="icon" href="data:,">
+  <title>VirtualResidency · Field reader</title>
+  <link rel="stylesheet" href="./shell.css">
+  <link rel="stylesheet" href="./reading.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1>VirtualResidency</h1>
+    </div>
+    <div class="file-controls">
+      <span id="edition"></span>
+      <label class="file-button">
+        Open manual
+        <input type="file" id="manual-file" accept="application/json,.json">
+      </label>
+    </div>
+  </header>
+  <main class="workbench">
+    <aside class="sidebar" aria-label="Manual navigation">
+      <div class="manual-heading">
+        <p class="eyebrow">Field manual</p>
+        <h2 id="manual-title">Opening manual…</h2>
+        <p id="manual-size"></p>
+      </div>
+      <nav class="tabs" aria-label="Navigation tools">
+        <button type="button" data-pane="outline" aria-pressed="true">Outline</button>
+        <button type="button" data-pane="find" aria-pressed="false">Find</button>
+        <button type="button" data-pane="marks" aria-pressed="false">Marks</button>
+      </nav>
+      <section id="outline-pane" class="side-pane" aria-label="Chapters">
+        <ol id="chapter-list" class="chapter-list"></ol>
+      </section>
+      <section id="find-pane" class="side-pane" aria-label="Search manual" hidden>
+        <label class="field">Search text
+          <input type="search" id="query" autocomplete="off" placeholder="e.g. waterline">
+        </label>
+        <label class="field">Reading type
+          <select id="kind">
+            <option value="">All types</option>
+            <option value="essay">Essay</option>
+            <option value="procedure">Procedure</option>
+            <option value="table">Table</option>
+            <option value="record">Record</option>
+          </select>
+        </label>
+        <label class="field">Chapter
+          <select id="scope"></select>
+        </label>
+        <p id="search-count" class="hint" aria-live="polite"></p>
+        <ul id="matches" class="results"></ul>
+      </section>
+      <section id="marks-pane" class="side-pane" aria-label="Saved positions" hidden>
+        <form id="mark-form">
+          <label class="field">Reading mark
+            <input id="mark-label" maxlength="150" placeholder="Name this position">
+          </label>
+          <button class="accent-button">Save position</button>
+        </form>
+        <p class="hint" id="marks-count"></p>
+        <ul id="mark-list" class="results"></ul>
+      </section>
+    </aside>
+    <section class="reader" aria-label="Reading desk">
+      <div class="reader-toolbar">
+        <div class="button-group">
+          <button type="button" id="back" title="Back to prior reading">← Back</button>
+          <button type="button" id="forward" title="Forward in reading history">Forward →</button>
+        </div>
+        <div class="button-group">
+          <button type="button" id="page-up">Page up</button>
+          <button type="button" id="page-down">Page down</button>
+        </div>
+      </div>
+      <div id="viewport" tabindex="0" aria-label="Scrollable field readings">
+        <div id="canvas"><div id="layer"></div></div>
+      </div>
+      <footer class="reader-footer">
+        <span id="current-reading"></span>
+        <button type="button" id="copy-selection">Copy selection</button>
+        <span id="progress"></span>
+      </footer>
+    </section>
+    <aside class="instrument" aria-label="Residency instruments">
+      <section>
+        <div class="section-heading">
+          <h2>Window</h2>
+          <button type="button" id="snapshot">Inspect</button>
+        </div>
+        <dl class="facts" id="window-facts"></dl>
+        <label class="field range-field">Reserve on each side
+          <output id="margin-label" for="margin">500 px</output>
+          <input id="margin" type="range" min="0" max="2400" step="50" value="500">
+        </label>
+        <details id="residency-details">
+          <summary>Resident readings</summary>
+          <div id="resident-list"></div>
+        </details>
+        <button type="button" id="audit-open">Inspect height estimates</button>
+      </section>
+      <section>
+        <div class="section-heading">
+          <h2>Frame intervals</h2>
+          <span id="frame-summary"></span>
+        </div>
+        <canvas id="frame-chart" height="64" aria-label="Recent frame intervals"></canvas>
+        <p class="hint" id="frame-key"></p>
+      </section>
+      <section>
+        <h2>Station walk</h2>
+        <form id="walk-form">
+          <div class="option-grid">
+            <label class="field">Stations<input type="number" id="stations" min="2" max="30" value="5" required></label>
+            <label class="field">Frames / stop<input type="number" id="frames" min="3" max="90" value="8" required></label>
+            <label class="field">DOM limit<input type="number" id="max-nodes" min="12" max="5000" value="240" required></label>
+            <label class="field">Frame limit, ms<input type="number" id="frame-ms" min="8" max="120" value="24" required></label>
+          </div>
+          <div class="button-group">
+            <button class="accent-button" id="start-walk">Run walk</button>
+            <button type="button" id="stop-walk" disabled>Stop</button>
+          </div>
+        </form>
+        <p id="walk-status" aria-live="polite">Ready</p>
+        <ol id="walk-stations" class="station-list"></ol>
+        <button type="button" id="export-walk" disabled>Save measurements</button>
+      </section>
+      <section>
+        <h2>Scroll trace</h2>
+        <form id="trace-form">
+          <label class="field">Capture seconds
+            <input type="number" id="capture-duration" min="1" max="12" value="6" required>
+          </label>
+          <div class="button-group">
+            <button class="accent-button" id="trace-start">Record</button>
+            <button type="button" id="trace-stop" disabled>Finish</button>
+          </div>
+        </form>
+        <p id="trace-state" class="hint" aria-live="polite">Record a manual scroll</p>
+        <div id="trace-result" hidden>
+          <div id="trace-summary" class="hint"></div>
+          <canvas id="trace-chart" height="64" aria-label="Reading DOM size and mount churn"></canvas>
+          <p class="hint">Green line · reading nodes. Ochre bars · mount and eviction churn.</p>
+          <label class="field">Checkpoint
+            <input type="range" id="trace-cursor" min="0" max="0" value="0">
+          </label>
+          <div id="trace-position" class="checkpoint-title"></div>
+          <div id="trace-detail" class="hint"></div>
+          <div class="button-group capture-actions">
+            <button type="button" id="trace-revisit">Revisit</button>
+            <button type="button" id="trace-save" disabled>Export trace</button>
+          </div>
+          <details>
+            <summary>Peak checkpoints</summary>
+            <ol id="trace-peaks" class="station-list"></ol>
+          </details>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="height-audit">
+    <header class="audit-header">
+      <div>
+        <h2>Height estimates</h2>
+        <p id="audit-heading"></p>
+      </div>
+      <button type="button" id="audit-close">Close</button>
+    </header>
+    <p id="audit-coverage"></p>
+    <p id="audit-estimate" class="hint"></p>
+    <div class="audit-groups">
+      <details open>
+        <summary>By reading type</summary>
+        <table>
+          <thead><tr><th>Type</th><th>Measured</th><th>Offset</th><th>Absolute p95</th></tr></thead>
+          <tbody id="audit-kinds"></tbody>
+        </table>
+      </details>
+      <details>
+        <summary>By chapter</summary>
+        <table>
+          <thead><tr><th>Chapter</th><th>Measured</th><th>Offset</th><th>Absolute p95</th></tr></thead>
+          <tbody id="audit-chapters"></tbody>
+        </table>
+      </details>
+    </div>
+    <div class="audit-filters">
+      <label class="field">Chapter<select id="audit-chapter"></select></label>
+      <label class="field">Type<select id="audit-kind">
+        <option value="">All types</option><option value="essay">Essay</option><option value="table">Table</option>
+        <option value="procedure">Procedure</option><option value="record">Record</option>
+      </select></label>
+      <label class="field">Evidence<select id="audit-measured">
+        <option value="any">All</option><option value="measured">Measured</option><option value="estimated">Estimated</option>
+      </select></label>
+      <label class="field">Order<select id="audit-order">
+        <option value="sequence">Document</option><option value="largest">Largest error</option>
+        <option value="taller">Taller than estimated</option><option value="shorter">Shorter than estimated</option>
+      </select></label>
+    </div>
+    <table class="audit-readings">
+      <thead><tr><th>Reading</th><th>Type</th><th>Estimate</th><th>Observed</th><th>Residual</th></tr></thead>
+      <tbody id="audit-rows"></tbody>
+    </table>
+    <div class="audit-pager">
+      <button type="button" id="audit-prev">Previous</button><span id="audit-range"></span>
+      <button type="button" id="audit-next">Next</button>
+    </div>
+    <p id="audit-selection" class="hint"></p>
+    <div class="audit-footer">
+      <button type="button" id="audit-visit" disabled>Visit reading</button>
+      <button type="button" id="audit-next-unknown">Visit next unmeasured</button>
+      <button type="button" id="audit-refresh">Refresh</button>
+      <button type="button" id="audit-export">Export</button>
+    </div>
+  </dialog>
+  <div id="status" role="status"></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
