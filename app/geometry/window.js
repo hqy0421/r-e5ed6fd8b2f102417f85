@@ -71,3 +71,18 @@ export function pageTarget(heights, current, viewport, direction) {
   const step = Math.max(1, viewport - overlap);
   return clamp(current + Math.sign(direction) * step, 0, heights.total - viewport);
 }
+
+// A parked viewport sits within one pixel of the document end. Height growth
+// never reaches this path on its own: the caller only asks after a real
+// position or viewport change, so a growth event cannot re-engage the follow.
+export function atScrollBottom(scrollTop, total, viewport) {
+  const extent = Math.max(0, total - Math.max(1, viewport));
+  if (extent <= 0) return true;
+  return scrollTop >= extent - 1;
+}
+
+// While the reader follows the document end, keep the final line pinned to the
+// bottom of the viewport instead of restoring an in-block anchor offset.
+export function bottomFollowTarget(total, viewport) {
+  return clamp(total - Math.max(1, viewport), 0, Infinity);
+}

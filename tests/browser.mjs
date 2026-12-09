@@ -64,6 +64,24 @@ try {
     return page.locator('#window-facts').evaluate(facts =>
       Object.fromEntries([...facts.querySelectorAll('dt')].map(node => [node.textContent, node.nextElementSibling.textContent])));
   };
+  const frameSettle = () => page.evaluate(() =>
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const viewportState = () => page.locator('#viewport').evaluate(node => ({
+    top: node.scrollTop,
+    viewport: node.clientHeight,
+    extent: node.scrollHeight - node.clientHeight,
+  }));
+  const lastLineBox = key => reading(key).evaluate(node => {
+    const viewport = document.querySelector('#viewport');
+    const rect = node.getBoundingClientRect();
+    const frame = viewport.getBoundingClientRect();
+    return {
+      bottom: rect.bottom - frame.top,
+      viewport: viewport.clientHeight,
+      within: rect.bottom <= frame.top + viewport.clientHeight + 1 &&
+        rect.bottom >= frame.top - 1,
+    };
+  });
   async function download(button) {
     const pending = page.waitForEvent('download');
     await page.locator(button).click();
@@ -177,6 +195,160 @@ try {
     widths: [audit.width, narrow.width],
     epochs: [audit.epoch, narrow.epoch],
     narrowMeasured: narrow.all.measured,
+  });
+
+  // Bottom following: a long note opened at the document end keeps its final
+  // line visible, while a reader who paged away is never dragged back down.
+  await page.locator('[data-pane="outline"]').click();
+  const lastChapter = page.locator('#chapter-list button').nth(11);
+  await lastChapter.evaluate(node => {
+    const sidebar = document.querySelector('.sidebar');
+    sidebar.scrollTop = node.offsetTop + node.offsetHeight - sidebar.clientHeight;
+  });
+  await lastChapter.dispatchEvent('click');
+  await status('Arrived · Final Soundings');
+  // Page to the document end through the real control so the parked state is
+  // established by genuine reader movement rather than an out-of-range scroll.
+  await page.locator('#viewport').click();
+  for (let i = 0; i < 40; i++) {
+    await page.locator('#page-down').click();
+    const reached = await page.locator('#viewport').evaluate(node =>
+      Math.abs(node.scrollTop - (node.scrollHeight - node.clientHeight)) <= 1);
+    if (reached) break;
+  }
+  // Cold blocks keep reporting measured heights after the last page turn, so
+  // wait until the parked position is stable across consecutive frames.
+  await page.waitForFunction(() => {
+    const node = document.querySelector('#viewport');
+    return Math.abs(node.scrollTop - (node.scrollHeight - node.clientHeight)) <= 1;
+  });
+  await frameSettle();
+  const parked = await viewportState();
+  assert.ok(Math.abs(parked.top - parked.extent) <= 1);
+  const lastNoteToggle = reading('reading-239').locator('button');
+  await lastNoteToggle.click();
+  await page.waitForFunction(() => document.querySelector('[data-key="reading-239"] button')
+    ?.getAttribute('aria-expanded') === 'true');
+  await frameSettle();
+  const grown = await viewportState();
+  assert.ok(grown.extent > parked.extent + 100);
+  assert.ok(Math.abs(grown.top - grown.extent) <= 1, 'final line must stay pinned at the bottom');
+  const pinnedLine = await lastLineBox('reading-239');
+  assert.ok(pinnedLine.within && pinnedLine.bottom <= pinnedLine.viewport + 1);
+  const collapseScroll = (await viewportState()).top;
+  await lastNoteToggle.click();
+  await page.waitForFunction(() => document.querySelector('[data-key="reading-239"] button')
+    ?.getAttribute('aria-expanded') === 'false');
+  await frameSettle();
+  const shrunk = await viewportState();
+  assert.ok(shrunk.extent < grown.extent - 100);
+  assert.ok(Math.abs(shrunk.top - shrunk.extent) <= 1, 'collapsing must not leave a blank gap');
+  assert.ok(Math.abs(shrunk.top - collapseScroll) > 50, 'the end must retract with the note');
+  evidence.cases.push({ case: 'bottom note follow on expand and collapse', parked, grown, shrunk });
+
+  // A short note that fits one screen never moves the viewport while toggling.
+  // Reach reading-234 through Find (the same real path as an outline/search
+  // jump) so the virtual window mounts and measures it deterministically.
+  const shortKey = 'reading-234';
+  await page.locator('[data-pane="find"]').click();
+  await page.locator('#query').fill('Stone shelf');
+  await page.locator('#matches button', { hasText: 'Final Soundings' }).first().click();
+  await status('Arrived · Final Soundings / Stone shelf');
+  await reading(shortKey).first().waitFor({ state: 'attached' });
+  await frameSettle();
+  const beforeShort = await viewportState();
+  await reading(shortKey).locator('button').click();
+  await frameSettle();
+  const openShort = await viewportState();
+  assert.ok(Math.abs(openShort.top - beforeShort.top) <= 1, 'short note expansion must not jump');
+  await reading(shortKey).locator('button').click();
+  await frameSettle();
+  assert.ok(Math.abs((await viewportState()).top - beforeShort.top) <= 1, 'short note collapse must not jump');
+  evidence.cases.push({ case: 'short note stays put', top: beforeShort.top });
+
+  // Page up leaves the end; later growth there must not pull the reader down.
+  // Re-establish the parked state with real page turns rather than an
+  // out-of-range programmatic scroll, whose delayed native event would race
+  // the navigation commits.
+  for (let i = 0; i < 40; i++) {
+    const atEnd = await page.locator('#viewport').evaluate(node =>
+      Math.abs(node.scrollTop - (node.scrollHeight - node.clientHeight)) <= 1);
+    if (atEnd) break;
+    await page.locator('#page-down').click();
+    await frameSettle();
+  }
+  await frameSettle();
+  // Capture the topmost visible reading at the parked end: it holds the anchor
+  // that a back navigation is guaranteed to restore even if the end grows later.
+  const parkedKey = await page.locator('#viewport').evaluate(() => {
+    const viewport = document.querySelector('#viewport');
+    const frame = viewport.getBoundingClientRect();
+    let key = null;
+    let topmost = Infinity;
+    for (const node of document.querySelectorAll('.reading')) {
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom > frame.top && rect.top < frame.bottom && rect.top < topmost) {
+        topmost = rect.top;
+        key = node.dataset.key;
+      }
+    }
+    return key;
+  });
+  assert.ok(parkedKey, 'a reading is visible at the parked end');
+  await page.locator('#page-up').click();
+  await frameSettle();
+  const afterPageUp = await viewportState();
+  assert.ok(afterPageUp.extent - afterPageUp.top > 400, 'page up must leave the document end');
+  await lastNoteToggle.click();
+  await frameSettle();
+  const whileAway = await viewportState();
+  assert.ok(Math.abs(whileAway.top - afterPageUp.top) <= 1, 'distant growth cannot drag to the bottom');
+  assert.ok(whileAway.extent - whileAway.top > 400);
+  // The back trail restores the pre-page-turn anchor content even though the
+  // end grew taller after leaving it.
+  await page.locator('#back').click();
+  await status('Arrived ·');
+  // The virtual window reconciles across several measured frames and a block
+  // can mount then evict transiently. Poll until the anchor block is visible on
+  // several consecutive samples rather than trusting a single frame.
+  await page.waitForFunction(async key => {
+    const viewport = document.querySelector('#viewport');
+    const frame = viewport.getBoundingClientRect();
+    const visible = () => {
+      const node = document.querySelector('[data-key="' + key + '"]');
+      if (!node) return false;
+      const rect = node.getBoundingClientRect();
+      return rect.bottom > frame.top + 1 && rect.top < frame.bottom - 1;
+    };
+    for (let i = 0; i < 4; i++) {
+      if (!visible()) return false;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    return true;
+  }, parkedKey);
+  await frameSettle();
+  const backState = await viewportState();
+  // Absorb transient eviction while the virtual window settles by polling for
+  // the anchor block's visibility instead of sampling a single frame.
+  const backVisible = await page.waitForFunction(key => {
+    const viewport = document.querySelector('#viewport');
+    const frame = viewport.getBoundingClientRect();
+    const node = document.querySelector('[data-key="' + key + '"]');
+    if (!node) return false;
+    const rect = node.getBoundingClientRect();
+    return rect.bottom > frame.top + 1 && rect.top < frame.bottom - 1;
+  }, parkedKey, { timeout: 8000 })
+    .then(() => true)
+    .catch(() => false);
+  assert.ok(backVisible, 'back must bring the pre-page-turn end content back into view');
+  await lastNoteToggle.click();
+  await frameSettle();
+  evidence.cases.push({
+    case: 'page up is sticky and back restores the end',
+    parkedKey,
+    afterPageUp: afterPageUp.top,
+    whileAway: whileAway.top,
+    backTop: (await viewportState()).top,
   });
 
   await page.locator('#stations').fill('5');

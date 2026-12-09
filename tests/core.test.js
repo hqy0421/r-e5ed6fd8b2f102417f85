@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { parseManual, ManualError } from '../app/document/parse.js';
 import { Catalog, searchCatalog } from '../app/document/catalog.js';
 import { HeightIndex } from '../app/geometry/heights.js';
-import { snapshotAnchor, resolveAnchor, planWindow, pageTarget } from '../app/geometry/window.js';
+import { snapshotAnchor, resolveAnchor, planWindow, pageTarget,
+  atScrollBottom, bottomFollowTarget } from '../app/geometry/window.js';
 import { ReadingTrail } from '../app/navigation/trail.js';
 import { markEligibility, ReadingMarks } from '../app/navigation/marks.js';
 import { SampleRing, describeNumbers, summarizeWindow } from '../app/metrics/series.js';
@@ -75,6 +76,23 @@ test('pixel reserve contains the visible range and clamps a final page', () => {
   assert.ok(Math.abs(win.before + heights.top(win.last + 1) - heights.top(win.first) +
     win.after - heights.total) < 1e-8);
   assert.equal(pageTarget(heights, heights.total - 521, 520, 1), heights.total - 520);
+});
+
+test('bottom follow engages only at the document end and pins the final line', () => {
+  const heights = new HeightIndex(catalog, 720, new Set());
+  const viewport = 520;
+  const extent = heights.total - viewport;
+  assert.equal(atScrollBottom(extent, heights.total, viewport), true);
+  assert.equal(atScrollBottom(extent - 1.25, heights.total, viewport), false);
+  assert.equal(atScrollBottom(extent - 1, heights.total, viewport), true);
+  assert.equal(atScrollBottom(extent - 400, heights.total, viewport), false);
+  assert.equal(bottomFollowTarget(heights.total, viewport), extent);
+  // A document shorter than one screen is always treated as parked at the end.
+  assert.equal(atScrollBottom(0, viewport - 100, viewport), true);
+  assert.equal(bottomFollowTarget(viewport - 100, viewport), 0);
+  // Growth keeps the target pinned to the new document end.
+  heights.accept(catalog.size - 1, heights.heights[catalog.size - 1] + 240);
+  assert.equal(bottomFollowTarget(heights.total, viewport), heights.total - viewport);
 });
 
 test('history updates only on arrival and a new departure replaces the forward branch', () => {
